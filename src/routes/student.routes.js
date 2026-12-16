@@ -3,6 +3,7 @@ const { authenticate, authorize } = require('../middleware/auth');
 const attachStudent = require('../middleware/student');
 const { photoUpload, docUpload } = require('../middleware/upload');
 const c = require('../controllers/student.controller');
+const payment = require('../controllers/payment.controller');
 
 router.use(authenticate, authorize('Student'), attachStudent);
 
@@ -18,6 +19,9 @@ router.post('/application/documents/:docType', docUpload, c.uploadDocument);
 router.get('/application/documents/:docType', c.getDocumentFile);
 router.delete('/application/documents/:docType', c.removeDocument);
 
-router.post('/payments/pay', c.pay);
+router.post('/payments/pay', c.pay); // test mode only
+router.post('/payments/create-order', payment.createOrder);
+router.post('/payments/verify', payment.verify);
+router.post('/payments/sync', payment.sync);
 
 module.exports = router;

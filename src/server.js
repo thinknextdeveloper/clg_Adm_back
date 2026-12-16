@@ -17,6 +17,15 @@ app.use('/api/auth', require('./routes/authroutes.js'));
 app.use('/api/lookup', require('./routes/lookuproutes.js'));
 app.use('/api/student', require('./routes/student.routes'));
 app.use((req, res) => res.status(404).json({ message: 'Not found' }));
+
+
+app.post(
+  '/api/payments/razorpay/webhook',
+  express.raw({ type: 'application/json', limit: '1mb' }),
+  require('./controllers/payment.controller').webhook
+);
+
+
 app.use(errorHandler);
 
 const port = process.env.PORT ||3000|| 5000;
