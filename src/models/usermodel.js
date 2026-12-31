@@ -1,47 +1,40 @@
-const { sql, request } = require('./base');
+const { conn } = require('./base');
 
 exports.emailExists = async (email) => {
-  const r = await (await request())
-    .input('e', sql.NVarChar, email)
-    .query('SELECT 1 AS x FROM Users WHERE Email = @e');
-  return r.recordset.length > 0;
+  const [rows] = await (await conn()).query('SELECT 1 AS x FROM Users WHERE Email = ?', [email]);
+  return rows.length > 0;
 };
 
 exports.findForLogin = async (email) => {
-  const r = await (await request())
-    .input('e', sql.NVarChar, email)
-    .query(`SELECT u.UserId, u.Email, u.PasswordHash, u.IsActive, r.RoleName
-            FROM Users u JOIN Roles r ON r.RoleId = u.RoleId
-            WHERE u.Email = @e`);
-  return r.recordset[0];
+  const [rows] = await (await conn()).query(
+    `SELECT u.UserId, u.Email, u.PasswordHash, u.IsActive, r.RoleName
+     FROM Users u JOIN Roles r ON r.RoleId = u.RoleId
+     WHERE u.Email = ?`,
+    [email]
+  );
+  return rows[0];
 };
 
 exports.createStudentUser = async ({ email, mobile, passwordHash }, tx) => {
-  const r = await (await request(tx))
-    .input('email', sql.NVarChar, email)
-    .input('mobile', sql.VarChar, mobile)
-    .input('hash', sql.NVarChar, passwordHash)
-    .query(`INSERT INTO Users (RoleId, Email, Mobile, PasswordHash, IsEmailVerified)
-            OUTPUT INSERTED.UserId
-            VALUES ((SELECT RoleId FROM Roles WHERE RoleName = 'Student'), @email, @mobile, @hash, 1)`);
-  return r.recordset[0].UserId;
+  const [res] = await (await conn(tx)).query(
+    `INSERT INTO Users (RoleId, Email, Mobile, PasswordHash, IsEmailVerified)
+     VALUES ((SELECT RoleId FROM Roles WHERE RoleName = 'Student'), ?, ?, ?, 1)`,
+    [email, mobile, passwordHash]
+  );
+  return res.insertId;
 };
 
-
-
-//added 
-
-
 exports.findPasswordById = async (userId) => {
-  const r = await (await request())
-    .input('u', sql.Int, userId)
-    .query('SELECT UserId, PasswordHash FROM Users WHERE UserId = @u AND IsActive = 1');
-  return r.recordset[0];
+  const [rows] = await (await conn()).query(
+    'SELECT UserId, PasswordHash FROM Users WHERE UserId = ? AND IsActive = 1',
+    [userId]
+  );
+  return rows[0];
 };
 
 exports.updatePassword = async (userId, passwordHash) => {
-  await (await request())
-    .input('u', sql.Int, userId)
-    .input('h', sql.NVarChar, passwordHash)
-    .query('UPDATE Users SET PasswordHash = @h, UpdatedAt = SYSUTCDATETIME() WHERE UserId = @u');
+  await (await conn()).query(
+    'UPDATE Users SET PasswordHash = ?, UpdatedAt = UTC_TIMESTAMP() WHERE UserId = ?',
+    [passwordHash, userId]
+  );
 };

@@ -1,8 +1,8 @@
-const { request } = require('./base');
+const { conn } = require('./base');
 
 exports.getActive = async () => {
-  const r = await (await request()).query(
-    `SELECT TOP 1 SessionId, Name FROM AdmissionSessions WHERE IsActive = 1 ORDER BY SessionId DESC`
+  const [rows] = await (await conn()).query(
+    `SELECT SessionId, Name FROM AdmissionSessions WHERE IsActive = 1 ORDER BY SessionId DESC LIMIT 1`
   );
-  return r.recordset[0];
+  return rows[0];
 };

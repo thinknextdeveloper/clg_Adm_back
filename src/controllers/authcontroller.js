@@ -2,7 +2,7 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { z } = require('zod');
-const { sql, getPool } = require('../models/base');
+const { beginTransaction } = require('../models/base');
 const UserModel = require('../models/usermodel');
 const StudentModel = require('../models/studentmodel');
 const OtpModel = require('../models/otpmodel');
@@ -116,9 +116,7 @@ exports.register = async (req, res, next) => {
 
     const passwordHash = await bcrypt.hash(d.password, 12);
 
-    const pool = await getPool();
-    tx = new sql.Transaction(pool);
-    await tx.begin();
+    tx = await beginTransaction();
 
     const userId = await UserModel.createStudentUser(
       { email: d.email, mobile: d.mobile, passwordHash },
@@ -136,12 +134,17 @@ exports.register = async (req, res, next) => {
     await OtpModel.deleteForEmail(d.email, tx);
 
     await tx.commit();
+    tx.release();
+    tx = null;
 
     // auto sign-in: the frontend then calls /auth/refresh to load the user
     await issueTokens({ UserId: userId, RoleName: 'Student' }, res);
     res.status(201).json({ message: 'Registration successful' });
   } catch (e) {
-    if (tx) { try { await tx.rollback(); } catch {} }
+    if (tx) {
+      try { await tx.rollback(); } catch {}
+      try { tx.release(); } catch {}
+    }
     next(e);
   }
 };

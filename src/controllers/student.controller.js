@@ -2,7 +2,7 @@
 // const fs = require('fs');
 // const path = require('path');
 // const { z } = require('zod');
-// const { sql, getPool } = require('../models/base');
+// const { beginTransaction } = require('../models/base');
 // const SessionModel = require('../models/session.model');
 // const ApplicationModel = require('../models/application.model');
 // const ProfileModel = require('../models/profile.model');
@@ -450,7 +450,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { z } = require('zod');
-const { sql, getPool } = require('../models/base');
+const { beginTransaction } = require('../models/base');
 const SessionModel = require('../models/session.model');
 const ApplicationModel = require('../models/application.model');
 const ProfileModel = require('../models/profile.model');
@@ -721,13 +721,13 @@ const educationSchema = z.object({
 const cleanEdu = (r) =>
   r
     ? {
-        board: s(r.board),
-        institute: s(r.institute),
-        stream: s(r.stream),
-        rollNo: s(r.rollNo),
-        passingYear: Number(r.passingYear),
-        percentage: Number(r.percentage),
-      }
+      board: s(r.board),
+      institute: s(r.institute),
+      stream: s(r.stream),
+      rollNo: s(r.rollNo),
+      passingYear: Number(r.passingYear),
+      percentage: Number(r.percentage),
+    }
     : null;
 
 exports.saveEducation = h(async (req, res) => {
@@ -767,10 +767,10 @@ exports.uploadPhoto = h(async (req, res) => {
       sizeBytes: b.length,
     });
   } catch (e) {
-    await fs.promises.unlink(fullPath).catch(() => {});
+    await fs.promises.unlink(fullPath).catch(() => { });
     throw e;
   }
-  if (oldName) fs.promises.unlink(path.join(PHOTO_DIR, path.basename(oldName))).catch(() => {});
+  if (oldName) fs.promises.unlink(path.join(PHOTO_DIR, path.basename(oldName))).catch(() => { });
 
   res.json(await buildOverview(req.student));
 });
@@ -832,10 +832,10 @@ exports.uploadDocument = h(async (req, res) => {
       sizeBytes: b.length,
     });
   } catch (e) {
-    await fs.promises.unlink(fullPath).catch(() => {});
+    await fs.promises.unlink(fullPath).catch(() => { });
     throw e;
   }
-  if (oldName) fs.promises.unlink(path.join(DOC_DIR, path.basename(oldName))).catch(() => {});
+  if (oldName) fs.promises.unlink(path.join(DOC_DIR, path.basename(oldName))).catch(() => { });
 
   res.json(await buildOverview(req.student));
 });
@@ -855,7 +855,7 @@ exports.removeDocument = h(async (req, res) => {
   const type = await findDocType(req.params.docType);
   await assertEditable(req.student);
   const old = await DocumentModel.remove(req.student.StudentId, type.docType);
-  if (old) fs.promises.unlink(path.join(DOC_DIR, path.basename(old))).catch(() => {});
+  if (old) fs.promises.unlink(path.join(DOC_DIR, path.basename(old))).catch(() => { });
   res.json(await buildOverview(req.student));
 });
 
@@ -893,9 +893,7 @@ exports.pay = async (req, res, next) => {
       amount = a;
     }
 
-    const pool = await getPool();
-    tx = new sql.Transaction(pool);
-    await tx.begin();
+    tx = await beginTransaction();
 
     if (!(await ApplicationModel.markSubmitted(ov.application.applicationId, tx))) {
       throw httpError(409, 'Application already submitted');
@@ -912,10 +910,14 @@ exports.pay = async (req, res, next) => {
     );
 
     await tx.commit();
+    tx.release();
     tx = null;
     res.json(await buildOverview(req.student));
   } catch (e) {
-    if (tx) { try { await tx.rollback(); } catch {} }
+    if (tx) {
+      try { await tx.rollback(); } catch { }
+      try { tx.release(); } catch { }
+    }
     next(e);
   }
 };

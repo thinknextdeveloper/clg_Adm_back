@@ -1,5 +1,5 @@
 // const crypto = require('crypto');
-// const { sql, getPool } = require('../models/base');
+// const { beginTransaction } = require('../models/base');
 // const PaymentModel = require('../models/payment.model');
 // const ApplicationModel = require('../models/application.model');
 // const httpError = require('../utils/httpError');
@@ -165,7 +165,7 @@
 //   }
 // };
 const crypto = require('crypto');
-const { sql, getPool } = require('../models/base');
+const { beginTransaction } = require('../models/base');
 const PaymentModel = require('../models/payment.model');
 const ApplicationModel = require('../models/application.model');
 const httpError = require('../utils/httpError');
@@ -219,9 +219,7 @@ async function finalizeOrder(pay, gatewayPaymentId) {
     throw httpError(400, 'Payment amount does not match');
   }
 
-  const pool = await getPool();
-  const tx = new sql.Transaction(pool);
-  await tx.begin();
+  const tx = await beginTransaction();
   try {
     const changed = await PaymentModel.markPaid(
       {
@@ -237,6 +235,8 @@ async function finalizeOrder(pay, gatewayPaymentId) {
   } catch (e) {
     try { await tx.rollback(); } catch {}
     throw e;
+  } finally {
+    tx.release();
   }
 }
 

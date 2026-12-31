@@ -1,32 +1,103 @@
-require('dotenv').config();
-const express = require('express');
-const cors = require('cors');
-const helmet = require('helmet');
-const cookieParser = require('cookie-parser');
-const { getPool } = require('./config/db');
-const errorHandler = require('./middleware/errorHandler.js');
+require("dotenv").config();
+
+const express = require("express");
+const cors = require("cors");
+const helmet = require("helmet");
+const cookieParser = require("cookie-parser");
+
+const { getPool } = require("./config/db");
+const errorHandler = require("./middleware/errorHandler.js");
+
+const authRoutes = require("./routes/authroutes.js");
+const lookupRoutes = require("./routes/lookuproutes.js");
+const studentRoutes = require("./routes/student.routes.js");
+const paymentController = require("./controllers/payment.controller.js");
 
 const app = express();
+
+/*
+  Security middleware
+*/
 app.use(helmet());
-app.use(cors({ origin: process.env.FRONTEND_URL, credentials: true }));
-app.post(
-  '/api/payments/razorpay/webhook',
-  express.raw({ type: 'application/json', limit: '1mb' }),
-  require('./controllers/payment.controller').webhook
+
+/*
+  CORS
+*/
+app.use(
+  cors({
+    origin: process.env.FRONTEND_URL,
+    credentials: true
+  })
 );
-app.use(express.json({ limit: '1mb' }));
+
+/*
+  Razorpay webhook
+  Webhook route ko express.json() se pehle rakhna zaroori hai.
+*/
+app.post(
+  "/api/payments/razorpay/webhook",
+  express.raw({
+    type: "application/json",
+    limit: "1mb"
+  }),
+  paymentController.webhook
+);
+
+/*
+  General middleware
+*/
+app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 
-app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
-app.use('/api/auth', require('./routes/authroutes.js'));
-app.use('/api/lookup', require('./routes/lookuproutes.js'));
-app.use('/api/student', require('./routes/student.routes'));
-app.use((req, res) => res.status(404).json({ message: 'Not found' }));
+/*
+  Health check
+*/
+app.get("/api/health", (req, res) => {
+  res.json({
+    status: "ok",
+    message: "API is running"
+  });
+});
 
+/*
+  API routes
+*/
+app.use("/api/auth", authRoutes);
+app.use("/api/lookup", lookupRoutes);
+app.use("/api/student", studentRoutes);
 
+/*
+  404 handler
+*/
+app.use((req, res) => {
+  res.status(404).json({
+    message: "Not found",
+    path: req.originalUrl
+  });
+});
+
+/*
+  Error handler
+*/
 app.use(errorHandler);
 
-const port = process.env.PORT ||3000|| 5000;
+/*
+  Hostinger PORT ko use karo.
+  3306 database ka port hai, app ka port nahi.
+*/
+const port = Number(process.env.PORT) || 3000;
+const host = "0.0.0.0";
+
+/*
+  Database connect karke app start karo
+*/
 getPool()
-  .then(() => app.listen(port, () => console.log(`API running on http://localhost:${port}`)))
-  .catch((e) => { console.error('Database connection failed:', e.message); process.exit(1); });
+  .then(() => {
+    app.listen(port, host, () => {
+      console.log(`API running on port ${port}`);
+    });
+  })
+  .catch((error) => {
+    console.error("Database connection failed:", error.message);
+    process.exit(1);
+  });

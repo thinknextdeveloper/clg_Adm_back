@@ -1,8 +1,16 @@
-const { sql, getPool } = require('../config/db');
+const { pool, getPool } = require('../config/db');
 
-// Use a transaction request when a transaction is passed, otherwise a normal pool request
-async function request(tx) {
-  return tx ? new sql.Request(tx) : (await getPool()).request();
+// Returns the transaction connection when passed, otherwise the pool.
+async function conn(tx) {
+  return tx || (await getPool());
 }
 
-module.exports = { sql, getPool, request };
+// Opens a MySQL transaction returning a dedicated connection.
+async function beginTransaction() {
+  const p = await getPool();
+  const tx = await p.getConnection();
+  await tx.beginTransaction();
+  return tx;
+}
+
+module.exports = { pool, getPool, conn, beginTransaction };

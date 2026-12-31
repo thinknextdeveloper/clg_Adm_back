@@ -1,52 +1,50 @@
-const { sql, getPool, request } = require('./base');
+const { conn, beginTransaction } = require('./base');
 
 exports.findByStudent = async (studentId, sessionId) => {
-  const r = await (await request())
-    .input('st', sql.Int, studentId)
-    .input('se', sql.Int, sessionId)
-    .query(`SELECT ApplicationId AS applicationId, ApplicationNo AS applicationNo,
-                   Status AS status, SubmittedAt AS submittedAt
-            FROM AdmissionApplications WHERE StudentId = @st AND SessionId = @se`);
-  return r.recordset[0];
+  const [rows] = await (await conn()).query(
+    `SELECT ApplicationId AS applicationId, ApplicationNo AS applicationNo,
+            Status AS status, SubmittedAt AS submittedAt
+     FROM AdmissionApplications WHERE StudentId = ? AND SessionId = ?`,
+    [studentId, sessionId]
+  );
+  return rows[0];
 };
 
 exports.create = async ({ studentId, sessionId, sessionName, programId, specializationId }) => {
-  const pool = await getPool();
-  const tx = new sql.Transaction(pool);
-  await tx.begin();
+  const tx = await beginTransaction();
   try {
-    const r = await (await request(tx))
-      .input('st', sql.Int, studentId)
-      .input('se', sql.Int, sessionId)
-      .input('p', sql.Int, programId)
-      .input('sp', sql.Int, specializationId)
-      .query(`INSERT INTO AdmissionApplications (StudentId, SessionId, ProgramId, SpecializationId)
-              OUTPUT INSERTED.ApplicationId
-              VALUES (@st, @se, @p, @sp)`);
-    const id = r.recordset[0].ApplicationId;
+    const [res] = await tx.query(
+      `INSERT INTO AdmissionApplications (StudentId, SessionId, ProgramId, SpecializationId)
+       VALUES (?, ?, ?, ?)`,
+      [studentId, sessionId, programId, specializationId]
+    );
+    const id = res.insertId;
 
     // Application number like APP/2026-2027/0001
-    await (await request(tx))
-      .input('id', sql.Int, id)
-      .input('n', sql.VarChar, sessionName)
-      .query(`UPDATE AdmissionApplications
-              SET ApplicationNo = 'APP/' + @n + '/' + FORMAT(ApplicationId, '0000')
-              WHERE ApplicationId = @id`);
+    await tx.query(
+      `UPDATE AdmissionApplications
+       SET ApplicationNo = CONCAT('APP/', ?, '/', LPAD(ApplicationId, 4, '0'))
+       WHERE ApplicationId = ?`,
+      [sessionName, id]
+    );
 
     await tx.commit();
     return id;
   } catch (e) {
-    try { await tx.rollback(); } catch {}
+    try { await tx.rollback(); } catch { }
     throw e;
+  } finally {
+    tx.release();
   }
 };
 
 // Returns true only if the application was still a Draft (protects against double submit)
 exports.markSubmitted = async (applicationId, tx) => {
-  const r = await (await request(tx))
-    .input('id', sql.Int, applicationId)
-    .query(`UPDATE AdmissionApplications
-            SET Status = 'Submitted', SubmittedAt = SYSUTCDATETIME(), UpdatedAt = SYSUTCDATETIME()
-            WHERE ApplicationId = @id AND Status = 'Draft'`);
-  return r.rowsAffected[0] > 0;
+  const [res] = await (await conn(tx)).query(
+    `UPDATE AdmissionApplications
+     SET Status = 'Submitted', SubmittedAt = UTC_TIMESTAMP(), UpdatedAt = UTC_TIMESTAMP()
+     WHERE ApplicationId = ? AND Status = 'Draft'`,
+    [applicationId]
+  );
+  return res.affectedRows > 0;
 };

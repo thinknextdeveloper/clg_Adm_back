@@ -13,7 +13,7 @@ module.exports = (err, req, res, next) => {
   if (err.expose && err.status) {
     return res.status(err.status).json({ message: err.message });
   }
-  if (err.number === 2627 || err.number === 2601) {
+  if (err.code === 'ER_DUP_ENTRY' || err.errno === 1062 || err.number === 2627 || err.number === 2601) {
     const isUser = /Users/i.test(String(err.message));
     return res.status(409).json({
       message: isUser ? 'Email or mobile number is already registered' : 'This record already exists',
